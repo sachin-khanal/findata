@@ -91,6 +91,8 @@ c25af29  2026-11-17  [docs/refresh-docs]  Refresh README, DEV_SETUP, AGENTS.md, 
 270f91d  2026-11-17  [main]  Merge docs/refresh-docs into main: refreshed README, DEV_SETUP, AGENTS.md, ADRs and daemon spec/plan.
 df75ac5  2026-11-23  [docs/changelog-sync]  Add changelog entries for c25af29 and 270f91d.
 78b9c43  2026-11-23  [main]  Merge docs/changelog-sync into main: changelog entries for the docs refresh; main pushed to origin.
+a8302dc  2026-11-23  [fix/web-ipv6-loopback-and-cleanup]  Allow [::1] Host headers and bracket IPv6 loopback URLs in web UI/CLI (`http_origin`), update stale browser-token comment in daemon/deps.py, and document [::1] in README.
+6ff095c  2026-11-23  [main]  Merge fix/web-ipv6-loopback-and-cleanup into main: IPv6 loopback web host handling and stale comment cleanup; main pushed to origin.
 
-Uncommitted changes: changelog.txt (entries for df75ac5 and 78b9c43).
-Branch notes: main matches origin/main at 78b9c43 (no other local branches or worktrees); macOS on Apple silicon is the only supported platform for now; M4 job shutdown is designed in docs/superpowers/specs/2026-11-17-job-shutdown-design.md and not implemented yet.
+Uncommitted changes: changelog.txt (entries for a8302dc and 6ff095c).
+Branch notes: main matches origin/main at 6ff095c (no other local branches or worktrees); macOS on Apple silicon is the only supported platform for now; M4 job shutdown is designed in docs/superpowers/specs/2026-11-17-job-shutdown-design.md and not implemented yet.
