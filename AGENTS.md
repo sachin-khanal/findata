@@ -54,3 +54,18 @@ Working notes (briefs, reports, rulings, review diffs) live in
 folder to `~/.findata-notes/<plan>/` before removing a worktree (`git worktree remove`) so the
 record is not lost. Record the outcome of every agent you dispatch there; a dispatch with no
 recorded outcome is unfinished work.
+
+## Human-in-the-loop & ownership
+
+- **Design before code:** For multi-file, architectural, security, or schema changes, propose
+  options, trade-offs, and anti-goals first and wait for human approval before editing.
+- **Small reviewable slices:** Work one cohesive slice (~100–250 lines or one plan task) at a
+  time and pause for review before continuing.
+- **Mandatory Review Brief before commit/merge:** Before asking to commit or merge, provide:
+  (1) mental model / data flow in 3–5 bullets, (2) trade-offs and assumptions, (3) exact files
+  and line ranges to inspect first, and (4) 2 comprehension/failure-mode questions.
+- **Stop & ask on ambiguity:** Never silently decide security boundaries, schema changes,
+  dependencies, or public CLI/API contracts.
+- **Repo policy:** `.hitl-policy.json` is enforced across agents by `~/agent/bin/hitl-gate.py`
+  (blocking direct commits to `main` and access to real `~/.findata`, and requiring explicit
+  confirmation on sensitive security/auth/migration/config paths and git/dependency mutations).

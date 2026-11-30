@@ -1,0 +1,20 @@
+{
+  "protected_branches": ["main"],
+  "protected_data_paths": ["~/.findata"],
+  "sensitive_paths": [
+    "src/findata/security/",
+    "src/findata/migrations/",
+    "src/findata/daemon/auth.py",
+    "src/findata/daemon/deps.py",
+    "src/findata/daemon/presence.py",
+    "src/findata/daemon/grants.py",
+    "src/findata/web/session.py",
+    "pyproject.toml",
+    "uv.lock",
+    ".github/workflows/",
+    "docs/adr/",
+    ".pre-commit-config.yaml",
+    ".hitl-policy.json",
+    "AGENTS.md"
+  ]
+}
