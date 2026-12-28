@@ -22,7 +22,7 @@ from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import inspect
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 from findata.security import create_private_file
 
@@ -74,9 +74,51 @@ def _stamp(engine: Engine, revision: str) -> None:
         command.stamp(_config(conn), revision)
 
 
+def _foreign_keys_enabled(conn: Connection) -> bool:
+    raw = conn.connection.driver_connection
+    cur = raw.cursor()
+    try:
+        return bool(cur.execute("PRAGMA foreign_keys").fetchone()[0])
+    finally:
+        cur.close()
+
+
+def _set_foreign_keys(conn: Connection, enabled: bool) -> None:
+    # Run directly on the DBAPI connection outside any transaction: SQLAlchemy 2.0's
+    # exec_driver_sql triggers autobegin (emitting BEGIN), and SQLite ignores changes to
+    # PRAGMA foreign_keys inside a transaction.
+    raw = conn.connection.driver_connection
+    cur = raw.cursor()
+    try:
+        stmt = "PRAGMA foreign_keys=ON" if enabled else "PRAGMA foreign_keys=OFF"
+        cur.execute(stmt)
+    finally:
+        cur.close()
+
+
 def _run_upgrade(engine: Engine) -> None:
-    with engine.begin() as conn:
-        command.upgrade(_config(conn), "head")
+    # Alembic batch rebuilds DROP and rename parent tables (e.g. `items`, referenced by
+    # `accounts` with ON DELETE CASCADE). In SQLite, dropping a parent table while
+    # PRAGMA foreign_keys=ON cascades deletes to child rows. Disable it only around the
+    # migration transaction, verify integrity before committing, and restore the prior value.
+    with engine.connect() as conn:
+        fk_was_on = _foreign_keys_enabled(conn)
+        if fk_was_on:
+            _set_foreign_keys(conn, False)
+        try:
+            with conn.begin():
+                # SQLAlchemy's pysqlite/pysqlcipher dialect uses a no-op do_begin and leaves
+                # isolation_level='', so SQLite only autobegins on DML—not DDL. Emit an explicit
+                # BEGIN so Alembic batch DDL (CREATE/DROP TABLE) rolls back atomically on failure
+                # instead of leaving temporary tables such as `_alembic_tmp_items` behind.
+                conn.exec_driver_sql("BEGIN")
+                command.upgrade(_config(conn), "head")
+                violations = conn.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
+                if violations:
+                    raise RuntimeError(f"Migration left foreign key violations: {violations}")
+        finally:
+            if fk_was_on:
+                _set_foreign_keys(conn, True)
 
 
 def backup_database(engine: Engine) -> Path | None:

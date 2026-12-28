@@ -16,11 +16,12 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
+from findata import queries
 from findata.contexts import raw_context, token_context
-from findata.db import Account, Item, Transaction
+from findata.db import SOURCE_PLAID, Account, Item, Transaction, require_plaid_item
 from findata.plaid_gateway import PlaidError, PlaidGateway
 from findata.security import FieldCipher
 from findata.wire import HISTORY_COMPLETE, describe_status
@@ -147,7 +148,8 @@ def apply_delta(session: Session, cipher: FieldCipher, item: Item, delta: SyncDe
 def sync_item(
     session: Session, gateway: PlaidGateway, cipher: FieldCipher, item: Item
 ) -> SyncResult:
-    access_token = cipher.decrypt(item.access_token_enc, token_context(item.id))
+    access_token_enc = require_plaid_item(item)
+    access_token = cipher.decrypt(access_token_enc, token_context(item.id))
     delta = fetch_delta(gateway, access_token, item.sync_cursor)
     try:
         apply_delta(session, cipher, item, delta)
@@ -161,5 +163,5 @@ def sync_item(
 
 
 def sync_all(session: Session, gateway: PlaidGateway, cipher: FieldCipher) -> list[SyncResult]:
-    items = session.scalars(select(Item)).all()
+    items = queries.list_items(session, source=SOURCE_PLAID)
     return [sync_item(session, gateway, cipher, item) for item in items]

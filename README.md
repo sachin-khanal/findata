@@ -151,6 +151,10 @@ agent workflow conventions are in [AGENTS.md](AGENTS.md).
 
 - [x] Alembic migrations (`findata migrate`, backup before changing an existing DB)
 - [x] Daemon that owns the data, with a web UI and an MCP server as front ends
+- [ ] Vendor-neutral source persistence & statement import (Milestone A in progress: source
+      discriminator, nullable tokens, migration `0003` and Plaid network guards implemented in
+      [docs/source-model.md](docs/source-model.md); CSV offline fallback and automatic provider
+      adapters next)
 - [ ] Cleanly stop or drain running jobs on daemon shutdown ([draft design](docs/superpowers/specs/2026-11-17-job-shutdown-design.md))
 - [ ] Scheduled sync and webhooks, balance refresh (next; they run inside the daemon)
 - [ ] Webhook relay so Plaid can reach the daemon. This is a separate decision, because it sends

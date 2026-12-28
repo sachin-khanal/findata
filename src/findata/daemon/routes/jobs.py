@@ -14,12 +14,13 @@ from findata.daemon.deps import (
     GatewayDep,
     SessionDep,
     StateDep,
+    get_gateway,
     require,
 )
 from findata.daemon.events import EventBus
 from findata.daemon.jobs import JobAlreadyRunning
 from findata.daemon.routes.sync import publish_sync_completed
-from findata.db import Item
+from findata.db import SOURCE_PLAID, Item, require_plaid_item
 from findata.linking import find_sandbox_item, link_sandbox_item
 from findata.plaid_gateway import PlaidGateway
 from findata.runtime import Runtime
@@ -160,6 +161,7 @@ def history_job(
         item = session.get(Item, item_id)
         if item is None:  # removed after the job was accepted: fails with the generic event
             raise LookupError("item removed before its history job started")
+        require_plaid_item(item)
         return _wait_phase(
             session,
             gateway,
@@ -207,11 +209,18 @@ def start_sandbox_link(body: SandboxLinkIn, state: StateDep, gateway: GatewayDep
 
 
 @router.post("/history", name="jobs.history", status_code=202, dependencies=[require("sync")])
-def start_history(
-    body: HistoryJobIn, state: StateDep, gateway: GatewayDep, session: SessionDep
-) -> dict[str, str]:
-    if session.get(Item, body.item_id) is None:
+def start_history(body: HistoryJobIn, state: StateDep, session: SessionDep) -> dict[str, str]:
+    item = session.get(Item, body.item_id)
+    if item is None:
         raise DaemonError(404, "NOT_FOUND", f"No linked item has id {body.item_id!r}.")
+    if item.source != SOURCE_PLAID:
+        raise DaemonError(
+            409,
+            "UNSUPPORTED_SOURCE",
+            f"Item {body.item_id!r} has source {item.source!r}; history jobs only support "
+            "'plaid' items.",
+        )
+    gateway = get_gateway(state)
     runtime = state.runtime
     try:
         job_id = state.jobs.start(

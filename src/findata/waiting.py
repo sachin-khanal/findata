@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from sqlalchemy.orm import Session
 
 from findata import queries
-from findata.db import Item
+from findata.db import Item, require_plaid_item
 from findata.plaid_gateway import PlaidGateway
 from findata.security import FieldCipher
 from findata.sync import SyncResult, sync_item
@@ -58,6 +58,7 @@ def wait_for_history(
     and never raises on timeout: the caller inspects `history_complete` and can simply sync
     again later.
     """
+    require_plaid_item(item)
     sleep = sleep or time.sleep
     guard = guard if guard is not None else nullcontext()  # e.g. a lock held per pass only
     clock = clock or time.monotonic

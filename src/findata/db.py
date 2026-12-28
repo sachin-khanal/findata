@@ -8,6 +8,7 @@ from pathlib import Path
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -43,19 +44,41 @@ class DecimalString(TypeDecorator):
         return None if value is None else Decimal(value)
 
 
+SOURCE_PLAID = "plaid"
+SOURCE_FILE = "file"
+ITEM_SOURCES = (SOURCE_PLAID, SOURCE_FILE)
+
+
+class UnsupportedSourceError(ValueError):
+    """A source-specific operation was attempted on an Item with an incompatible source."""
+
+
 class Base(DeclarativeBase):
     pass
 
 
 class Item(Base):
-    """A Plaid Item: one login at one institution."""
+    """A data source: a linked Plaid Item or a local file-based source."""
 
     __tablename__ = "items"
+    __table_args__ = (
+        CheckConstraint("source IN ('plaid', 'file')", name="ck_items_source"),
+        CheckConstraint(
+            "(source = 'plaid' AND access_token_enc IS NOT NULL "
+            "AND length(trim(access_token_enc)) > 0) "
+            "OR (source = 'file' AND access_token_enc IS NULL)",
+            name="ck_items_source_token",
+        ),
+    )
 
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # Plaid item_id
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # provider/source item id
+    source: Mapped[str] = mapped_column(
+        String(32), nullable=False, default=SOURCE_PLAID, server_default=SOURCE_PLAID
+    )
     institution_id: Mapped[str | None] = mapped_column(String(64))
     institution_name: Mapped[str | None] = mapped_column(String(255))
-    access_token_enc: Mapped[str] = mapped_column(Text)  # AES-GCM ciphertext, never plaintext
+    # AES-GCM ciphertext for Plaid items (never plaintext); NULL for file-based sources.
+    access_token_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
     sync_cursor: Mapped[str | None] = mapped_column(Text)
     last_synced_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
@@ -63,6 +86,20 @@ class Item(Base):
     accounts: Mapped[list[Account]] = relationship(
         back_populates="item", cascade="all, delete-orphan"
     )
+
+
+def require_plaid_item(item: Item) -> str:
+    """Ensure `item` is a Plaid Item with a stored encrypted token; return that ciphertext."""
+    if item.source != SOURCE_PLAID:
+        raise UnsupportedSourceError(
+            f"Item {item.id!r} has source {item.source!r}; only 'plaid' items support this "
+            "Plaid operation."
+        )
+    if item.access_token_enc is None or not item.access_token_enc.strip():
+        raise UnsupportedSourceError(
+            f"Plaid item {item.id!r} is missing its encrypted access token."
+        )
+    return item.access_token_enc
 
 
 class Account(Base):

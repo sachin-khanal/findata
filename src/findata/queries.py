@@ -22,26 +22,30 @@ class ItemSummary:
     transactions: int
 
 
-def list_items(session: Session) -> list[Item]:
-    return list(session.scalars(select(Item).order_by(Item.created_at)))
+def list_items(session: Session, *, source: str | None = None) -> list[Item]:
+    q = select(Item)
+    if source is not None:
+        q = q.where(Item.source == source)
+    return list(session.scalars(q.order_by(Item.created_at)))
 
 
-def list_item_summaries(session: Session) -> list[ItemSummary]:
-    """Every Item with its account and transaction counts."""
-    rows = session.execute(
-        select(
-            Item,
-            select(func.count())
-            .select_from(Account)
-            .where(Account.item_id == Item.id)
-            .scalar_subquery(),
-            select(func.count())
-            .select_from(Transaction)
-            .join(Account, Account.id == Transaction.account_id)
-            .where(Account.item_id == Item.id)
-            .scalar_subquery(),
-        ).order_by(Item.created_at)
-    ).all()
+def list_item_summaries(session: Session, *, source: str | None = None) -> list[ItemSummary]:
+    """Every Item (optionally filtered by source) with its account and transaction counts."""
+    q = select(
+        Item,
+        select(func.count())
+        .select_from(Account)
+        .where(Account.item_id == Item.id)
+        .scalar_subquery(),
+        select(func.count())
+        .select_from(Transaction)
+        .join(Account, Account.id == Transaction.account_id)
+        .where(Account.item_id == Item.id)
+        .scalar_subquery(),
+    )
+    if source is not None:
+        q = q.where(Item.source == source)
+    rows = session.execute(q.order_by(Item.created_at)).all()
     return [ItemSummary(item, accounts, txns) for item, accounts, txns in rows]
 
 
@@ -49,11 +53,14 @@ def find_items_by_prefix(session: Session, prefix: str) -> list[Item]:
     return list(session.scalars(select(Item).where(Item.id.startswith(prefix))))
 
 
-def find_item_by_institution(session: Session, institution_id: str) -> Item | None:
-    """The oldest Item linked to `institution_id`, if any."""
-    return session.scalars(
-        select(Item).where(Item.institution_id == institution_id).order_by(Item.created_at)
-    ).first()
+def find_item_by_institution(
+    session: Session, institution_id: str, *, source: str | None = None
+) -> Item | None:
+    """The oldest Item linked to `institution_id` (optionally filtered by source), if any."""
+    q = select(Item).where(Item.institution_id == institution_id)
+    if source is not None:
+        q = q.where(Item.source == source)
+    return session.scalars(q.order_by(Item.created_at)).first()
 
 
 def list_accounts(session: Session) -> list[Account]:

@@ -25,7 +25,7 @@ from findata.daemon.deps import (
     require,
 )
 from findata.daemon.grants import ApprovalStore
-from findata.db import Item
+from findata.db import SOURCE_PLAID, Item
 from findata.linking import remove_item
 
 REMOVE = "items.remove"
@@ -67,6 +67,13 @@ def remove(
     item = session.get(Item, item_id)
     if item is None:
         raise DaemonError(404, "NOT_FOUND", f"No linked item has id {item_id!r}.")
+    if not local_only and item.source != SOURCE_PLAID:
+        raise DaemonError(
+            409,
+            "UNSUPPORTED_SOURCE",
+            f"Item {item_id!r} has source {item.source!r} and cannot be revoked at Plaid. "
+            "Use local_only=true to delete it locally.",
+        )
     if role == "mcp" and not (request_id and state.approvals.consume(request_id, REMOVE, item_id)):
         rid = _pending_request(state.approvals, item)
         raise DaemonError(
