@@ -2,11 +2,27 @@
 
 from __future__ import annotations
 
+import calendar
 import datetime as dt
+import re
 from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, Field
+
+MONTH_PATTERN = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
+def month_bounds(month: str) -> tuple[dt.date, dt.date]:
+    """Return inclusive `(start, end)` dates for a `YYYY-MM` string, or raise `ValueError`."""
+    if not MONTH_PATTERN.fullmatch(month):
+        raise ValueError("month must be in YYYY-MM format.")
+    year, month_num = int(month[:4]), int(month[5:7])
+    if not dt.MINYEAR <= year <= dt.MAXYEAR:
+        raise ValueError("month must be in YYYY-MM format.")
+    last_day = calendar.monthrange(year, month_num)[1]
+    return dt.date(year, month_num, 1), dt.date(year, month_num, last_day)
+
 
 MAX_GRANT_TTL_S = 86_400  # a write grant lasts at most a day
 
@@ -77,6 +93,41 @@ class TransactionOut(BaseModel):
     pending: bool
     category_primary: str | None
     category_detailed: str | None
+
+
+class CategorySpendingOut(BaseModel):
+    category: str
+    gross_spent: Decimal
+    refunds: Decimal
+    net_spent: Decimal
+    transaction_count: int
+
+
+class CurrencySpendingOut(BaseModel):
+    currency: str
+    gross_spent: Decimal
+    refunds: Decimal
+    net_spent: Decimal
+    transaction_count: int
+    categories: list[CategorySpendingOut]
+
+
+class SpendingExcludedOut(BaseModel):
+    pending: int = 0
+    transfers: int = 0
+    income: int = 0
+
+
+class MonthlySpendingOut(BaseModel):
+    month: str
+    start: dt.date
+    end: dt.date
+    account_id: str | None = None
+    include_pending: bool = False
+    include_transfers: bool = False
+    transaction_count: int
+    currencies: list[CurrencySpendingOut]
+    excluded: SpendingExcludedOut
 
 
 class ExchangeIn(BaseModel):

@@ -7,8 +7,17 @@ import datetime as dt
 from fastapi import APIRouter, Query
 
 from findata import queries
-from findata.daemon.deps import SessionDep, require
-from findata.wire import AccountOut, ItemOut, TransactionOut
+from findata.daemon.deps import DaemonError, SessionDep, StateDep, require
+from findata.wire import (
+    AccountOut,
+    CategorySpendingOut,
+    CurrencySpendingOut,
+    ItemOut,
+    MonthlySpendingOut,
+    SpendingExcludedOut,
+    TransactionOut,
+    month_bounds,
+)
 
 router = APIRouter(prefix="/v1", dependencies=[require("read")])
 
@@ -56,3 +65,60 @@ def transactions(
         offset=offset,
     )
     return [TransactionOut.model_validate(r, from_attributes=True) for r in rows]
+
+
+@router.get("/spending/monthly", name="spending.monthly")
+def monthly_spending(
+    session: SessionDep,
+    state: StateDep,
+    month: str | None = Query(None, description="Calendar month in YYYY-MM format."),
+    account_id: str | None = None,
+    include_pending: bool = False,
+    include_transfers: bool = False,
+) -> MonthlySpendingOut:
+    target_month = month if month is not None else state.clock().date().strftime("%Y-%m")
+    try:
+        month_bounds(target_month)
+    except ValueError:
+        raise DaemonError(422, "VALIDATION_ERROR", "month must be in YYYY-MM format.") from None
+    summary = queries.monthly_spending(
+        session,
+        month=target_month,
+        account_id=account_id,
+        include_pending=include_pending,
+        include_transfers=include_transfers,
+    )
+    return MonthlySpendingOut(
+        month=summary.month,
+        start=summary.start,
+        end=summary.end,
+        account_id=summary.account_id,
+        include_pending=summary.include_pending,
+        include_transfers=summary.include_transfers,
+        transaction_count=summary.transaction_count,
+        currencies=[
+            CurrencySpendingOut(
+                currency=cur.currency,
+                gross_spent=cur.gross_spent,
+                refunds=cur.refunds,
+                net_spent=cur.net_spent,
+                transaction_count=cur.transaction_count,
+                categories=[
+                    CategorySpendingOut(
+                        category=cat.category,
+                        gross_spent=cat.gross_spent,
+                        refunds=cat.refunds,
+                        net_spent=cat.net_spent,
+                        transaction_count=cat.transaction_count,
+                    )
+                    for cat in cur.categories
+                ],
+            )
+            for cur in summary.currencies
+        ],
+        excluded=SpendingExcludedOut(
+            pending=summary.excluded.pending,
+            transfers=summary.excluded.transfers,
+            income=summary.excluded.income,
+        ),
+    )

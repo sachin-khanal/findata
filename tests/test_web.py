@@ -114,7 +114,9 @@ def test_health_is_public(client):
     assert r.json()["status"] == "ok" and r.json()["plaid_env"]
 
 
-@pytest.mark.parametrize("path", ["/api/accounts", "/api/transactions", "/api/items"])
+@pytest.mark.parametrize(
+    "path", ["/api/accounts", "/api/transactions", "/api/spending/monthly", "/api/items"]
+)
 def test_api_requires_a_session(client, path):
     assert client.get(path).status_code == 401
     assert client.get(path, headers={KEY_HEADER: "wrong"}).status_code == 401
@@ -205,7 +207,13 @@ def test_web_returns_503_with_start_hint_when_daemon_is_down(settings, d):
     down = DownClient(settings.data_dir)
     c = TestClient(make_app(d, settings, down), base_url="http://127.0.0.1")
     auth = login(c)
-    for path in ("/api/health", "/api/items", "/api/accounts", "/api/transactions"):
+    for path in (
+        "/api/health",
+        "/api/items",
+        "/api/accounts",
+        "/api/transactions",
+        "/api/spending/monthly",
+    ):
         r = c.get(path, headers=auth)
         assert r.status_code == 503, path
         assert r.json()["error_code"] == "DAEMON_NOT_RUNNING"

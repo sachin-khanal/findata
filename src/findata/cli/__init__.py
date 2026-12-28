@@ -13,6 +13,7 @@ from findata.cli.commands import (
     sandbox_link,
     serve,
     setup,
+    spending,
     sync,
     txns,
 )
@@ -29,6 +30,7 @@ app.add_typer(items.app, name="items")
 app.command()(migrate.migrate)
 app.command()(sync.sync)
 app.command()(txns.txns)
+app.command()(spending.spending)
 app.command()(grants.grant)
 app.command()(grants.revoke)
 app.command()(grants.approve)

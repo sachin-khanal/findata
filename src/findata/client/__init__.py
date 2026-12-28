@@ -34,6 +34,7 @@ from findata.wire import (
     GrantOut,
     ItemOut,
     JobOut,
+    MonthlySpendingOut,
     SandboxLinkIn,
     StatusOut,
     SyncOut,
@@ -358,6 +359,27 @@ class DaemonClient:
             params["category"] = category
         return _list_of(TransactionOut).validate_python(
             self._json("GET", "/v1/transactions", params=params, timeout=timeout)
+        )
+
+    def monthly_spending(
+        self,
+        *,
+        month: str | None = None,
+        account_id: str | None = None,
+        include_pending: bool = False,
+        include_transfers: bool = False,
+        timeout: float | None = None,
+    ) -> MonthlySpendingOut:
+        params: dict[str, Any] = {
+            "include_pending": str(include_pending).lower(),
+            "include_transfers": str(include_transfers).lower(),
+        }
+        if month is not None:
+            params["month"] = month
+        if account_id is not None:
+            params["account_id"] = account_id
+        return MonthlySpendingOut.model_validate(
+            self._json("GET", "/v1/spending/monthly", params=params, timeout=timeout)
         )
 
     # ---------- writes (these wait on Plaid, so they use the long timeout) ----------

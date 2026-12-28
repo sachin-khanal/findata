@@ -22,6 +22,7 @@ from findata.wire import (
     GrantIn,
     GrantOut,
     ItemOut,
+    MonthlySpendingOut,
     SyncOut,
     TransactionOut,
 )
@@ -125,6 +126,22 @@ def transactions(
         category=category,
         limit=limit,
         offset=offset,
+    )
+
+
+@data.get("/spending/monthly")
+def monthly_spending(
+    client: ClientDep,
+    month: str | None = Query(None, description="Calendar month in YYYY-MM format."),
+    account_id: str | None = None,
+    include_pending: bool = False,
+    include_transfers: bool = False,
+) -> MonthlySpendingOut:
+    return client.monthly_spending(
+        month=month,
+        account_id=account_id,
+        include_pending=include_pending,
+        include_transfers=include_transfers,
     )
 
 

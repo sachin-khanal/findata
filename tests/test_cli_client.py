@@ -56,6 +56,7 @@ def _last(result) -> dict:
     [
         ["sync"],
         ["txns"],
+        ["spending"],
         ["items", "list"],
         ["items", "rm", "x"],
         ["sandbox-link"],

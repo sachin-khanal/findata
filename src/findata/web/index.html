@@ -23,6 +23,10 @@
     #agent label { margin-right: 1rem; }
     #agent-msg[data-state="error"] { color: #8e1b0f; }
     #agent-confirm { color: #8a6100; }
+    #spending-controls { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: center; margin: .5rem 0; }
+    #spending-currencies h3 { margin: 1rem 0 .25rem; }
+    #spending-currencies table { margin-top: .25rem; }
+    #spending-currencies tr.total td { font-weight: 600; border-top: 2px solid #bbb; }
   </style>
 </head>
 <body>
@@ -59,6 +63,17 @@
   <h2>Accounts</h2>
   <table id="accounts"></table>
   <p id="accounts-empty" class="empty" hidden>No accounts yet. Click "Link an account".</p>
+  <section id="spending">
+    <h2>Monthly spending</h2>
+    <div id="spending-controls">
+      <label>Month <input type="month" id="spending-month"></label>
+      <label><input type="checkbox" id="spending-pending"> Include pending</label>
+      <label><input type="checkbox" id="spending-transfers"> Include transfers</label>
+    </div>
+    <p id="spending-meta" class="empty" hidden></p>
+    <p id="spending-empty" class="empty" hidden>No spending transactions for this month.</p>
+    <div id="spending-currencies"></div>
+  </section>
   <h2>Recent transactions</h2>
   <table id="txns"></table>
   <p id="txns-empty" class="empty" hidden>No transactions yet. After you link an account, Plaid can take a minute to load it; this page updates by itself when Plaid finishes.</p>
@@ -139,10 +154,67 @@ function apiError(body, sentKey = null) {
 const fail = (prefix, e) => e.offline || e.noSession
   ? status(e.message, e.offline ? "offline" : "error") : status(`${prefix}: ${e.message}`, "error");
 
+function esc(v) {
+  return String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
 function render(table, headers, rows) {
-  const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   table.innerHTML = "<tr>" + headers.map((h) => `<th>${esc(h)}</th>`).join("") + "</tr>" +
     rows.map((r) => "<tr>" + r.map((c, i) => `<td class="${i === r.length - 1 ? "num" : ""}">${esc(c)}</td>`).join("") + "</tr>").join("");
+}
+
+function renderSpending(summary) {
+  const metaParts = [`${summary.start} to ${summary.end}`];
+  const ex = summary.excluded || {};
+  const excluded = [
+    ["pending", ex.pending],
+    ["transfers", ex.transfers],
+    ["income", ex.income],
+  ].filter(([, n]) => n > 0).map(([label, n]) => `${n} ${label}`);
+  if (excluded.length) metaParts.push(`excluded: ${excluded.join(", ")}`);
+  $("spending-meta").textContent = metaParts.join(" · ");
+  $("spending-meta").hidden = false;
+  if (!$("spending-month").value) $("spending-month").value = summary.month;
+
+  const container = $("spending-currencies");
+  container.replaceChildren();
+  const currencies = summary.currencies || [];
+  $("spending-empty").hidden = currencies.length > 0;
+  for (const cur of currencies) {
+    const heading = document.createElement("h3");
+    heading.textContent = `${cur.currency} (${cur.transaction_count} txns)`;
+    const table = document.createElement("table");
+    const headers = ["Category", "Count", "Gross", "Refunds", "Net"];
+    const rows = cur.categories.map((cat) => [
+      cat.category, cat.transaction_count, cat.gross_spent, cat.refunds, cat.net_spent,
+    ]);
+    const total = ["Total", cur.transaction_count, cur.gross_spent, cur.refunds, cur.net_spent];
+    const rowHtml = (r, cls = "") =>
+      `<tr${cls ? ` class="${cls}"` : ""}>` +
+      r.map((c, i) => `<td class="${i > 0 ? "num" : ""}">${esc(c)}</td>`).join("") +
+      "</tr>";
+    table.innerHTML = "<tr>" + headers.map((h) => `<th>${esc(h)}</th>`).join("") + "</tr>" +
+      rows.map((r) => rowHtml(r)).join("") + rowHtml(total, "total");
+    container.append(heading, table);
+  }
+}
+
+let spendingSeq = 0;
+
+async function loadSpending() {
+  const seq = ++spendingSeq;
+  const params = new URLSearchParams();
+  const month = $("spending-month").value;
+  if (month) params.set("month", month);
+  if ($("spending-pending").checked) params.set("include_pending", "true");
+  if ($("spending-transfers").checked) params.set("include_transfers", "true");
+  const qs = params.toString();
+  const summary = await api(`/api/spending/monthly${qs ? `?${qs}` : ""}`);
+  if (seq === spendingSeq) renderSpending(summary);
+}
+
+for (const id of ["spending-month", "spending-pending", "spending-transfers"]) {
+  $(id).onchange = () => loadSpending().catch((e) => fail("Could not load spending summary", e));
 }
 
 async function refresh() {
@@ -151,6 +223,7 @@ async function refresh() {
     accounts.map((a) => [a.name, a.subtype || a.type, a.mask, a.current_balance]));
   $("accounts-empty").hidden = accounts.length > 0;
   $("accounts").hidden = accounts.length === 0;
+  await loadSpending();
   const txns = await api("/api/transactions?limit=50");
   render($("txns"), ["Date", "Name", "Category", "Amount"],
     txns.map((t) => [t.date, t.merchant_name || t.name, t.category_primary, t.amount]));
